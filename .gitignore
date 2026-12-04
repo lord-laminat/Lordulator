@@ -35,3 +35,6 @@ go.work.sum
 
 # Local application binary
 /lordulator
+
+# Installer artifacts
+/dist/
