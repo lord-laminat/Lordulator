@@ -7,7 +7,7 @@ func operationButtons() []buttonSpec {
 }
 
 func scientificButtons() []buttonSpec {
-	return []buttonSpec{}
+	return []buttonSpec{{"floor", "floor("}}
 }
 
 func allButtons() []buttonSpec {
