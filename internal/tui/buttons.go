@@ -18,6 +18,7 @@ func allButtons() []buttonSpec {
 		{"0", "0"}, {".", "."}, {"(", "("}, {"-", "-"},
 		{")", ")"}, {"pi", "pi"}, {"=", ""}, {"EXIT", ""},
 	}
+	buttons = append(buttons, []buttonSpec{{"MS", ""}, {"MR", ""}, {"M+", ""}, {"M-", ""}, {"MC", ""}}...)
 	buttons = append(buttons, operationButtons()...)
 	return append(buttons, scientificButtons()...)
 }
