@@ -20,7 +20,7 @@ jobs:
       - name: Check source
         run: |
           test -z "$(gofmt -l cmd internal)"
-          for script in scripts/*.sh packaging/arch/PKGBUILD; do bash -n "$script"; done
+          for script in scripts/*.sh PKGBUILD; do bash -n "$script"; done
           go vet ./...
           go test -race ./...
   windows:
@@ -144,7 +144,7 @@ jobs:
           - Windows: запустите setup.exe; ярлык Lordulator появится в меню «Пуск».
           - Debian/Ubuntu: sudo apt install ./lordulator_*.deb
           - Fedora: sudo dnf install ./lordulator-*.rpm
-          - Arch: скачайте packaging/arch/PKGBUILD из main и выполните makepkg -si. Пакет lordulator-git собирается из исходников актуальной main.
+          - Arch: клонируйте репозиторий и выполните makepkg -si из его корня. Пакет lordulator-git собирается из исходников актуальной main.
 
           Linux: запуск командой lordulator. Терминал не меньше 64 × 24.
           Windows-установщик не подписан цифровым сертификатом.

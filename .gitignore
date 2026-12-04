@@ -38,3 +38,8 @@ go.work.sum
 
 # Installer artifacts
 /dist/
+
+# makepkg output in the project root
+/src/
+/pkg/
+/*.pkg.tar.*
