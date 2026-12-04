@@ -3,7 +3,7 @@ package tui
 type buttonSpec struct{ label, text string }
 
 func operationButtons() []buttonSpec {
-	return []buttonSpec{{"*", "*"}, {"/", "/"}, {"%", "%"}}
+	return []buttonSpec{{"*", "*"}, {"/", "/"}, {"%", "%"}, {"^", "^"}}
 }
 
 func scientificButtons() []buttonSpec {

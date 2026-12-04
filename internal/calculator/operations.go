@@ -6,6 +6,7 @@ import (
 )
 
 var binaryOperations = map[string]binaryOperation{
+	"^": {precedence: 40, right: true, apply: func(a, b float64) (float64, error) { return math.Pow(a, b), nil }},
 	"%": {precedence: 20, apply: func(a, b float64) (float64, error) {
 		if b == 0 {
 			return 0, fmt.Errorf("остаток от деления на ноль")
