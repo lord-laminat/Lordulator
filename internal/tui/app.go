@@ -53,6 +53,13 @@ func newUI() *ui {
 		button.SetBackgroundColor(tcell.ColorDarkSlateGray)
 		button.SetLabelColor(tcell.ColorWhite)
 		button.SetActivatedStyle(tcell.StyleDefault.Background(tcell.ColorTeal).Foreground(tcell.ColorWhite))
+		// Treat a fast second click as another button activation.
+		button.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
+			if action == tview.MouseLeftDoubleClick {
+				action = tview.MouseLeftClick
+			}
+			return action, event
+		})
 		u.buttons[spec.label] = button
 		u.focus = append(u.focus, button)
 		span := 1
