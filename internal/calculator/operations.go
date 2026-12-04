@@ -24,4 +24,11 @@ var binaryOperations = map[string]binaryOperation{
 	"-": {precedence: 10, apply: func(a, b float64) (float64, error) { return a - b, nil }},
 }
 
-var functions = map[string]function{}
+var functions = map[string]function{
+	"sqrt": func(value float64, _ EvaluateOptions) (float64, error) {
+		if value < 0 {
+			return 0, fmt.Errorf("корень из отрицательного числа")
+		}
+		return math.Sqrt(value), nil
+	},
+}
