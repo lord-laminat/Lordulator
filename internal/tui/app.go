@@ -50,9 +50,9 @@ func newUI() *ui {
 	for i, spec := range specs {
 		spec := spec
 		button := tview.NewButton(spec.label).SetSelectedFunc(func() { u.press(spec); u.app.SetFocus(u.input) })
-		button.SetBackgroundColor(tcell.ColorDarkSlateGray)
-		button.SetLabelColor(tcell.ColorWhite)
-		button.SetActivatedStyle(tcell.StyleDefault.Background(tcell.ColorTeal).Foreground(tcell.ColorWhite))
+		// SetStyle controls the button fill; Box.SetBackgroundColor does not.
+		button.SetStyle(tcell.StyleDefault.Background(tcell.ColorBlack).Foreground(tcell.ColorWhite))
+		button.SetActivatedStyle(tcell.StyleDefault.Background(tcell.ColorWhite).Foreground(tcell.ColorBlack))
 		// Treat a fast second click as another button activation.
 		button.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
 			if action == tview.MouseLeftDoubleClick {
