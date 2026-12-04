@@ -62,3 +62,44 @@ jobs:
           name: installer-windows
           path: dist/*_setup.exe
           if-no-files-found: error
+  linux:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install nFPM 2.49.0
+        run: |
+          curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz -o /tmp/nfpm.tar.gz
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          sudo install /tmp/nfpm /usr/local/bin/nfpm
+      - name: Build deb and rpm
+        run: bash scripts/package-linux.sh "$VERSION"
+      - name: Verify Debian installation and removal
+        run: |
+          test "$(dpkg-deb -f dist/*.deb Version)" = "$VERSION"
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = amd64
+          sudo dpkg -i dist/*.deb
+          test -x /usr/bin/lordulator
+          test -f /usr/share/licenses/lordulator/LICENSE
+          sudo dpkg -r lordulator
+          test ! -e /usr/bin/lordulator
+      - name: Verify RPM installation and removal in Fedora
+        run: |
+          docker run --rm -v "$PWD/dist:/packages:ro" fedora:43 bash -euxc '
+            rpm -qp /packages/*.rpm
+            rpm -i /packages/*.rpm
+            test -x /usr/bin/lordulator
+            test -f /usr/share/licenses/lordulator/LICENSE
+            rpm -e lordulator
+            test ! -e /usr/bin/lordulator
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
+          path: |
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
