@@ -4,6 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gdamore/tcell/v2"
+	"github.com/rivo/tview"
+
 	"github.com/lord-laminat/Lordulator/internal/calculator"
 )
 
@@ -192,5 +195,214 @@ func TestUnitMemoryButtonErrors(t *testing.T) {
 				t.Fatal("error changed indicator")
 			}
 		})
+	}
+}
+
+// Test input capture and the focused widget directly, without layout or drawing.
+func unitKey(u *ui, key tcell.Key, r rune) {
+	event := u.capture(tcell.NewEventKey(key, r, tcell.ModNone))
+	if event != nil {
+		u.app.GetFocus().InputHandler()(event, func(p tview.Primitive) { u.app.SetFocus(p) })
+	}
+}
+
+func TestUnitEditingAtCursor(t *testing.T) {
+	u := newUI()
+	u.input.SetText("24")
+	unitKey(u, tcell.KeyLeft, 0)
+	unitPress(t, u, "+")
+	if got := u.input.GetText(); got != "2+4" {
+		t.Fatalf("insert ignored cursor: %q", got)
+	}
+	unitPress(t, u, "DEL")
+	if got := u.input.GetText(); got != "24" {
+		t.Fatalf("DEL ignored cursor: %q", got)
+	}
+	unitKey(u, tcell.KeyEnd, 0)
+	unitPress(t, u, "/")
+	unitPress(t, u, "2")
+	unitPress(t, u, "=")
+	if got := u.result.GetText(false); got != "= 12" {
+		t.Fatalf("got %q", got)
+	}
+	unitKey(u, tcell.KeyHome, 0)
+	unitKey(u, tcell.KeyDelete, 0)
+	if got := u.input.GetText(); got != "4/2" {
+		t.Fatalf("Delete ignored cursor: %q", got)
+	}
+	if got := u.result.GetText(false); got != "" {
+		t.Fatalf("editing retained stale result: %q", got)
+	}
+	unitPress(t, u, "C")
+	unitPress(t, u, "DEL")
+	if got := u.input.GetText(); got != "" {
+		t.Fatalf("DEL changed empty input: %q", got)
+	}
+}
+
+func TestUnitRecallAtCursor(t *testing.T) {
+	u := newUI()
+	u.input.SetText("-3")
+	unitPress(t, u, "MS")
+	u.input.SetText("2*+1")
+	unitKey(u, tcell.KeyHome, 0)
+	unitKey(u, tcell.KeyRight, 0)
+	unitKey(u, tcell.KeyRight, 0)
+	unitPress(t, u, "MR")
+	if got := u.input.GetText(); got != "2*(-3)+1" {
+		t.Fatalf("recall ignored cursor: %q", got)
+	}
+	unitPress(t, u, "=")
+	if got := u.result.GetText(false); got != "= -5" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestUnitClearPreservesMemoryAndMode(t *testing.T) {
+	u := newUI()
+	u.input.SetText("9")
+	unitPress(t, u, "MS")
+	unitPress(t, u, "RAD/DEG")
+	u.input.SetText("1+2")
+	unitPress(t, u, "=")
+	unitPress(t, u, "C")
+	if u.input.GetText() != "" || u.result.GetText(false) != "" {
+		t.Fatal("C did not clear expression and result")
+	}
+	if value, stored := u.memory.Value(); value != 9 || !stored {
+		t.Fatal("C changed memory")
+	}
+	if u.options.AngleMode != calculator.Degrees {
+		t.Fatal("C changed angle mode")
+	}
+	if status := u.status.GetText(false); !strings.Contains(status, "DEG") || !strings.Contains(status, "Память: 9") {
+		t.Fatalf("C changed status: %q", status)
+	}
+}
+
+func TestUnitFocusNavigation(t *testing.T) {
+	cases := []struct {
+		name, from, to string
+		key            tcell.Key
+	}{
+		{"tab-from-input", "input", "MC", tcell.KeyTab},
+		{"shift-tab-to-input", "MC", "input", tcell.KeyBacktab},
+		{"shift-tab-wrap", "input", "EXIT", tcell.KeyBacktab},
+		{"tab-wrap", "EXIT", "input", tcell.KeyTab},
+		{"down-from-input", "input", "MC", tcell.KeyDown},
+		{"up-from-input", "input", "EXIT", tcell.KeyUp},
+		{"right", "MC", "MR", tcell.KeyRight},
+		{"left", "MR", "MC", tcell.KeyLeft},
+		{"down-row", "MC", "sin", tcell.KeyDown},
+		{"up-row", "sin", "MC", tcell.KeyUp},
+		{"left-to-input", "MC", "input", tcell.KeyLeft},
+		{"right-wrap", "EXIT", "input", tcell.KeyRight},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u := newUI()
+			var from, to tview.Primitive = u.input, u.input
+			if tc.from != "input" {
+				from = u.buttons[tc.from]
+			}
+			if tc.to != "input" {
+				to = u.buttons[tc.to]
+			}
+			u.app.SetFocus(from)
+			unitKey(u, tc.key, 0)
+			if u.app.GetFocus() != to {
+				t.Fatalf("%s did not move %s -> %s", tc.name, tc.from, tc.to)
+			}
+			if u.input.GetText() != "" {
+				t.Fatal("navigation changed input")
+			}
+		})
+	}
+}
+
+func TestUnitTypingFromButtonFocus(t *testing.T) {
+	cases := []struct {
+		name, initial, want string
+		key                 tcell.Key
+		r                   rune
+		home                bool
+	}{
+		{"type", "1", "12", tcell.KeyRune, '2', false},
+		{"backspace", "12", "1", tcell.KeyBackspace, 0, false},
+		{"backspace2", "12", "1", tcell.KeyBackspace2, 0, false},
+		{"delete", "12", "2", tcell.KeyDelete, 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			u := newUI()
+			u.input.SetText(tc.initial)
+			if tc.home {
+				unitKey(u, tcell.KeyHome, 0)
+			}
+			u.app.SetFocus(u.buttons["MC"])
+			unitKey(u, tc.key, tc.r)
+			if u.app.GetFocus() != u.input || u.input.GetText() != tc.want {
+				t.Fatalf("input = %q, want %q; input focus = %t", u.input.GetText(), tc.want, u.app.GetFocus() == u.input)
+			}
+		})
+	}
+}
+
+func TestUnitEnterActivatesFocusedButton(t *testing.T) {
+	for label, want := range map[string]string{"7": "7", "sin": "sin(", "pi": "pi", "MR": "(0)"} {
+		t.Run(label, func(t *testing.T) {
+			u := newUI()
+			u.app.SetFocus(u.buttons[label])
+			unitKey(u, tcell.KeyEnter, 0)
+			if got := u.input.GetText(); got != want {
+				t.Fatalf("activated wrong button: got %q, want %q", got, want)
+			}
+			if u.app.GetFocus() != u.input {
+				t.Fatal("button activation did not return to input")
+			}
+		})
+	}
+}
+
+func TestUnitEqualsKeyAndEnter(t *testing.T) {
+	for _, fromButton := range []bool{false, true} {
+		u := newUI()
+		u.input.SetText("2+3")
+		if fromButton {
+			u.app.SetFocus(u.buttons["MC"])
+		}
+		unitKey(u, tcell.KeyRune, '=')
+		if got := u.result.GetText(false); got != "= 5" {
+			t.Fatalf("equals key: %q", got)
+		}
+		if u.input.GetText() != "2+3" {
+			t.Fatal("equals key was inserted into expression")
+		}
+	}
+	u := newUI()
+	u.input.SetText("8/2")
+	unitKey(u, tcell.KeyEnter, 0)
+	if got := u.result.GetText(false); got != "= 4" {
+		t.Fatalf("Enter: %q", got)
+	}
+}
+
+func TestUnitEscapeAndFocusRecovery(t *testing.T) {
+	u := newUI()
+	u.input.SetText("4")
+	unitPress(t, u, "MS")
+	unitPress(t, u, "=")
+	u.app.SetFocus(u.buttons["sin"])
+	unitKey(u, tcell.KeyEscape, 0)
+	if u.input.GetText() != "" || u.result.GetText(false) != "" || u.app.GetFocus() != u.input {
+		t.Fatal("Escape did not clear and return to input")
+	}
+	if value, stored := u.memory.Value(); value != 4 || !stored {
+		t.Fatal("Escape changed memory")
+	}
+	u.app.SetFocus(nil)
+	unitKey(u, tcell.KeyTab, 0)
+	if u.app.GetFocus() != u.input {
+		t.Fatal("Tab did not recover missing focus")
 	}
 }
