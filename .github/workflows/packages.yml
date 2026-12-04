@@ -103,3 +103,52 @@ jobs:
             dist/*.deb
             dist/*.rpm
           if-no-files-found: error
+  arch:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify Arch recipe from this commit
+        run: bash scripts/check-arch.sh "$GITHUB_SHA"
+  release:
+    needs: [windows, linux, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: dist
+      - name: Publish installers and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          shopt -s nullglob
+          files=(dist/*.exe dist/*.deb dist/*.rpm)
+          test "${#files[@]}" = 3
+          (cd dist && sha256sum -- *.exe *.deb *.rpm > SHA256SUMS)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            target=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+            test "$target" = "$GITHUB_SHA"
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Lordulator $VERSION" --generate-notes --draft
+          fi
+          cat > /tmp/install-notes.txt <<'NOTES'
+          Установка:
+          - Windows: запустите setup.exe; ярлык Lordulator появится в меню «Пуск».
+          - Debian/Ubuntu: sudo apt install ./lordulator_*.deb
+          - Fedora: sudo dnf install ./lordulator-*.rpm
+          - Arch: скачайте packaging/arch/PKGBUILD из main и выполните makepkg -si. Пакет lordulator-git собирается из исходников актуальной main.
+
+          Linux: запуск командой lordulator. Терминал не меньше 64 × 24.
+          Windows-установщик не подписан цифровым сертификатом.
+          NOTES
+          gh release edit "$tag" --notes-file /tmp/install-notes.txt
+          gh release upload "$tag" "${files[@]}" dist/SHA256SUMS --clobber
+          gh release edit "$tag" --draft=false
