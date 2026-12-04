@@ -144,7 +144,7 @@ jobs:
           - Windows: запустите setup.exe; ярлык Lordulator появится в меню «Пуск».
           - Debian/Ubuntu: sudo apt install ./lordulator_*.deb
           - Fedora: sudo dnf install ./lordulator-*.rpm
-          - Arch: скачайте PKGBUILD из main и выполните makepkg -si. Пакет lordulator-git собирается из исходников актуальной main.
+          - Arch: клонируйте репозиторий и выполните makepkg -si из его корня. Пакет lordulator-git собирается из исходников актуальной main.
 
           Linux: запуск командой lordulator. Терминал не меньше 64 × 24.
           Windows-установщик не подписан цифровым сертификатом.
