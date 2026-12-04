@@ -1,8 +1,17 @@
 package calculator
 
-import "fmt"
+import (
+	"fmt"
+	"math"
+)
 
 var binaryOperations = map[string]binaryOperation{
+	"%": {precedence: 20, apply: func(a, b float64) (float64, error) {
+		if b == 0 {
+			return 0, fmt.Errorf("остаток от деления на ноль")
+		}
+		return math.Mod(a, b), nil
+	}},
 	"/": {precedence: 20, apply: func(a, b float64) (float64, error) {
 		if b == 0 {
 			return 0, fmt.Errorf("деление на ноль")
