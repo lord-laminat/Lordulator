@@ -50,8 +50,8 @@ func newUI() *ui {
 	for i, spec := range specs {
 		spec := spec
 		button := tview.NewButton(spec.label).SetSelectedFunc(func() { u.press(spec); u.app.SetFocus(u.input) })
-		// SetStyle controls the button fill; Box.SetBackgroundColor does not.
-		button.SetStyle(tcell.StyleDefault.Background(tcell.ColorBlack).Foreground(tcell.ColorWhite))
+		// Use the terminal background so its configured opacity is preserved.
+		button.SetStyle(tcell.StyleDefault.Background(tcell.ColorDefault).Foreground(tcell.ColorWhite))
 		button.SetActivatedStyle(tcell.StyleDefault.Background(tcell.ColorWhite).Foreground(tcell.ColorBlack))
 		// Treat a fast second click as another button activation.
 		button.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
@@ -60,6 +60,7 @@ func newUI() *ui {
 			}
 			return action, event
 		})
+		button.SetBackgroundColor(tcell.ColorDefault)
 		u.buttons[spec.label] = button
 		u.focus = append(u.focus, button)
 		span := 1
