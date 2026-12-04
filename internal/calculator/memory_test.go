@@ -1,6 +1,9 @@
 package calculator
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestMemoryLifecycle(t *testing.T) {
 	var m Memory
@@ -58,5 +61,98 @@ func TestMemoryErrorsPreserveValue(t *testing.T) {
 	}
 	if value, _ := m.Value(); value != 1e308 {
 		t.Fatal("overflow changed memory")
+	}
+}
+
+func requireMemory(t *testing.T, m *Memory, want float64, stored bool) {
+	t.Helper()
+	value, gotStored := m.Value()
+	if value != want || gotStored != stored {
+		t.Fatalf("memory = (%g, %t), want (%g, %t)", value, gotStored, want, stored)
+	}
+}
+
+func TestMemoryAccumulatesFromEmpty(t *testing.T) {
+	t.Run("add", func(t *testing.T) {
+		var m Memory
+		if err := m.Add("3.5", EvaluateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		requireMemory(t, &m, 3.5, true)
+	})
+	t.Run("subtract", func(t *testing.T) {
+		var m Memory
+		if err := m.Subtract("2.5", EvaluateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		requireMemory(t, &m, -2.5, true)
+	})
+}
+
+func TestMemoryReplacementAndRepeatedClear(t *testing.T) {
+	var m Memory
+	for _, expression := range []string{"17", "0"} {
+		if err := m.Store(expression, EvaluateOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	requireMemory(t, &m, 0, true)
+	m.Clear()
+	m.Clear()
+	requireMemory(t, &m, 0, false)
+	if m.Recall() != "(0)" {
+		t.Fatalf("cleared recall = %q", m.Recall())
+	}
+	if err := m.Add("2", EvaluateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	requireMemory(t, &m, 2, true)
+}
+
+func TestMemoryInstancesAreIndependent(t *testing.T) {
+	var first, second Memory
+	if err := first.Store("2", EvaluateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	requireMemory(t, &second, 0, false)
+	if err := second.Store("7", EvaluateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Add("3", EvaluateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	requireMemory(t, &second, 7, true)
+	second.Clear()
+	requireMemory(t, &first, 5, true)
+}
+
+func TestMemoryRecallInExpressions(t *testing.T) {
+	cases := []struct {
+		expression string
+		doubled    float64
+	}{
+		{"-7.5", -15}, {"0.125", 0.25}, {"1e100", 2e100}, {"-1e-100", -2e-100},
+	}
+	for _, tc := range cases {
+		t.Run(tc.expression, func(t *testing.T) {
+			var m Memory
+			if err := m.Store(tc.expression, EvaluateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			value, _ := m.Value()
+			recalled := m.Recall()
+			if !strings.HasPrefix(recalled, "(") || !strings.HasSuffix(recalled, ")") {
+				t.Fatalf("recall must be parenthesized: %q", recalled)
+			}
+			got, err := Evaluate(recalled, EvaluateOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != value {
+				t.Fatalf("recall changed value: %g != %g", got, value)
+			}
+			checkExpressions(t, map[string]float64{"2*" + recalled: tc.doubled}, EvaluateOptions{})
+			requireMemory(t, &m, value, true)
+		})
 	}
 }
