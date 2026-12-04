@@ -105,6 +105,14 @@ func (u *ui) insert(text string) {
 
 func (u *ui) press(spec buttonSpec) {
 	switch spec.label {
+	case "RAD/DEG":
+		if u.options.AngleMode == calculator.Radians {
+			u.options.AngleMode = calculator.Degrees
+		} else {
+			u.options.AngleMode = calculator.Radians
+		}
+		u.refreshStatus()
+		u.result.SetText("")
 	case "=":
 		u.calculate()
 	case "C":
