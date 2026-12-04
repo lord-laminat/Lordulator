@@ -79,7 +79,7 @@ jobs:
         run: bash scripts/package-linux.sh "$VERSION"
       - name: Verify Debian installation and removal
         run: |
-          test "$(dpkg-deb -f dist/*.deb Version)" = "$VERSION"
+          test "$(dpkg-deb -f dist/*.deb Version)" = "${VERSION}-1"
           test "$(dpkg-deb -f dist/*.deb Architecture)" = amd64
           sudo dpkg -i dist/*.deb
           test -x /usr/bin/lordulator
