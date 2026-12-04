@@ -9,6 +9,7 @@ import (
 )
 
 type frame struct {
+	explicitBackgroundCells              int
 	input, result, status, screen, focus string
 	buttons                              map[string][4]int
 }
@@ -44,7 +45,11 @@ func startTerminal(t *testing.T) *terminalTest {
 		width, height := screen.Size()
 		for y := 0; y < height; y++ {
 			for x := 0; x < width; x++ {
-				r, _, _, _ := screen.GetContent(x, y)
+				r, _, style, _ := screen.GetContent(x, y)
+				_, background, _ := style.Decompose()
+				if background != tcell.ColorDefault {
+					f.explicitBackgroundCells++
+				}
 				text.WriteRune(r)
 			}
 			text.WriteByte('\n')
@@ -234,4 +239,18 @@ func TestTerminalExitButton(t *testing.T) {
 	h.read()
 	h.u.app.QueueEvent(tcell.NewEventMouse(x, y, tcell.ButtonNone, tcell.ModNone))
 	h.waitForExit()
+}
+
+// Default background is what lets terminal emulators apply their configured opacity.
+func TestTerminalBackground(t *testing.T) {
+	h := startTerminal(t)
+	if h.last.explicitBackgroundCells != 0 {
+		t.Fatalf("opaque cells at startup: %d", h.last.explicitBackgroundCells)
+	}
+	if f := h.key(tcell.KeyTab, 0); f.explicitBackgroundCells == 0 {
+		t.Fatal("focused button should remain highlighted")
+	}
+	if f := h.typeText("2"); f.explicitBackgroundCells != 0 {
+		t.Fatalf("opaque cells after returning to input: %d", f.explicitBackgroundCells)
+	}
 }
