@@ -156,3 +156,78 @@ func TestMemoryRecallInExpressions(t *testing.T) {
 		})
 	}
 }
+
+func TestMemoryFailuresPreserveState(t *testing.T) {
+	states := []struct {
+		name, expression string
+		value            float64
+		stored           bool
+	}{
+		{"empty", "", 0, false}, {"stored-zero", "0", 0, true}, {"negative", "-4.5", -4.5, true},
+	}
+	failures := []struct {
+		name, expression string
+		options          EvaluateOptions
+	}{
+		{"division-by-zero", "1/0", EvaluateOptions{}},
+		{"domain", "sqrt(-1)", EvaluateOptions{}},
+		{"syntax", "(2+", EvaluateOptions{}},
+		{"unknown-function", "unknown(1)", EvaluateOptions{}},
+		{"overflow", "1e308*10", EvaluateOptions{}},
+		{"invalid-mode", "1", EvaluateOptions{AngleMode: 255}},
+	}
+	for _, state := range states {
+		for _, operation := range []string{"store", "add", "subtract"} {
+			for _, failure := range failures {
+				t.Run(state.name+"/"+operation+"/"+failure.name, func(t *testing.T) {
+					var m Memory
+					if state.stored {
+						if err := m.Store(state.expression, EvaluateOptions{}); err != nil {
+							t.Fatal(err)
+						}
+					}
+					before := m.Recall()
+					methods := map[string]func(string, EvaluateOptions) error{"store": m.Store, "add": m.Add, "subtract": m.Subtract}
+					if err := methods[operation](failure.expression, failure.options); err == nil {
+						t.Fatal("invalid update succeeded")
+					}
+					requireMemory(t, &m, state.value, state.stored)
+					if got := m.Recall(); got != before {
+						t.Fatalf("recall changed after failure: %q != %q", got, before)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestMemoryAccumulationOverflowAndRecovery(t *testing.T) {
+	cases := []struct {
+		name, initial string
+		value         float64
+		subtract      bool
+	}{
+		{"positive-overflow", "1e308", 1e308, false},
+		{"negative-overflow", "-1e308", -1e308, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var m Memory
+			if err := m.Store(tc.initial, EvaluateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			operation := m.Add
+			if tc.subtract {
+				operation = m.Subtract
+			}
+			if err := operation("1e308", EvaluateOptions{}); err == nil {
+				t.Fatal("overflow accepted")
+			}
+			requireMemory(t, &m, tc.value, true)
+			if err := m.Store("7", EvaluateOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			requireMemory(t, &m, 7, true)
+		})
+	}
+}
