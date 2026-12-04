@@ -34,7 +34,7 @@ jobs:
       - name: Install Inno Setup 6.7.4
         shell: pwsh
         run: |
-          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4-x64.exe -OutFile "$env:RUNNER_TEMP\inno.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe -OutFile "$env:RUNNER_TEMP\inno.exe"
           $p = Start-Process "$env:RUNNER_TEMP\inno.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR=C:\LordulatorBuildTools\InnoSetup' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Inno Setup installation failed' }
       - name: Build Windows installer
