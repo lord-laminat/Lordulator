@@ -53,18 +53,29 @@ func newUI() *ui {
 		button.SetBackgroundColor(tcell.ColorDarkSlateGray)
 		button.SetLabelColor(tcell.ColorWhite)
 		button.SetActivatedStyle(tcell.StyleDefault.Background(tcell.ColorTeal).Foreground(tcell.ColorWhite))
+		// Treat a fast second click as another button activation.
+		button.SetMouseCapture(func(action tview.MouseAction, event *tcell.EventMouse) (tview.MouseAction, *tcell.EventMouse) {
+			if action == tview.MouseLeftDoubleClick {
+				action = tview.MouseLeftClick
+			}
+			return action, event
+		})
 		u.buttons[spec.label] = button
 		u.focus = append(u.focus, button)
-		grid.AddItem(button, i/columns, i%columns, 1, 1, 0, 0, false)
+		span := 1
+		if spec.label == "EXIT" {
+			span = 2
+		}
+		grid.AddItem(button, i/columns, i%columns, 1, span, 0, 0, false)
 	}
-	help := tview.NewTextView().SetText("Tab/стрелки: кнопки · Enter: = · Esc: очистка\nCtrl+C: выход · дроби: точка · функции: имя(число)")
+	help := tview.NewTextView().SetText("Tab/стрелки: кнопки · Enter: выбор / = · Esc: C\nCtrl+C: выход · дроби: точка · функции: имя(число)")
 	u.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.status, 1, 0, false).AddItem(u.input, 2, 0, true).
 		AddItem(u.result, 2, 0, false).AddItem(grid, len(rows)*2-1, 0, false).
 		AddItem(tview.NewBox(), 0, 1, false).AddItem(help, 2, 0, false)
-	u.root.SetBorder(true).SetTitle(" Lordulator ").SetBorderColor(tcell.ColorTeal)
+	u.root.SetBorder(true).SetTitle(" Lordulator ").SetBorderColor(tcell.ColorTeal).SetBorderPadding(1, 1, 2, 2)
 	u.small = tview.NewTextView().SetTextAlign(tview.AlignCenter).SetText("Увеличьте терминал до 64 × 24\nCtrl+C — выход")
-	u.app.SetRoot(u.root, true).SetFocus(u.input).EnableMouse(true)
+	u.app.SetRoot(u.root, true).SetFocus(u.input).EnableMouse(true).EnablePaste(true)
 	u.app.SetBeforeDrawFunc(func(screen tcell.Screen) bool {
 		width, height := screen.Size()
 		if width < 64 || height < 24 {
@@ -72,6 +83,7 @@ func newUI() *ui {
 			u.small.Draw(screen)
 			return true
 		}
+		u.root.SetRect(0, 0, width, height)
 		return false
 	})
 	u.app.SetInputCapture(u.capture)
@@ -168,6 +180,16 @@ func (u *ui) capture(event *tcell.EventKey) *tcell.EventKey {
 	case tcell.KeyBacktab:
 		u.moveFocus(-1)
 		return nil
+	}
+	if u.app.GetFocus() == u.input {
+		switch event.Key() {
+		case tcell.KeyDown:
+			u.app.SetFocus(u.focus[1])
+			return nil
+		case tcell.KeyUp:
+			u.app.SetFocus(u.focus[len(u.focus)-1])
+			return nil
+		}
 	}
 	if u.app.GetFocus() != u.input {
 		switch event.Key() {
