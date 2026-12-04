@@ -14,7 +14,11 @@ func checkExpressions(t *testing.T, cases map[string]float64, options EvaluateOp
 			if err != nil {
 				t.Fatal(err)
 			}
-			if math.Abs(got-want) > 1e-12*math.Max(1, math.Abs(want)) {
+			tolerance := 1e-12 * math.Abs(want)
+			if want == 0 {
+				tolerance = 1e-12
+			}
+			if math.IsNaN(got) || math.IsInf(got, 0) || math.Abs(got-want) > tolerance {
 				t.Fatalf("got %g, want %g", got, want)
 			}
 		})
@@ -43,4 +47,26 @@ func TestInvalidExpressions(t *testing.T) {
 	if _, err := Evaluate("1", EvaluateOptions{AngleMode: 99}); err == nil {
 		t.Fatal("invalid angle mode accepted")
 	}
+}
+
+func TestArithmeticEdgeCases(t *testing.T) {
+	checkExpressions(t, map[string]float64{
+		"0+0":           0,
+		"0-5":           -5,
+		"-2.5+-1.25":    -3.75,
+		"0.1+0.2":       0.3,
+		"-3-(-5)":       2,
+		"3*-2":          -6,
+		"-0*123":        0,
+		"-9/-2":         4.5,
+		"0/(-2)":        0,
+		"1/8":           0.125,
+		"0%3":           0,
+		"-5.5%-2":       -1.5,
+		"6%3":           0,
+		"1e100*1e-100":  1,
+		"1e-100/2":      5e-101,
+		"1e-308+1e-308": 2e-308,
+		"1e308-1e308":   0,
+	}, EvaluateOptions{})
 }
