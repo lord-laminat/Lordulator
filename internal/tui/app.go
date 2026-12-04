@@ -29,9 +29,13 @@ func Run() error { return newUI().app.Run() }
 func newUI() *ui {
 	u := &ui{app: tview.NewApplication(), buttons: make(map[string]*tview.Button)}
 	u.input = tview.NewInputField().SetLabel("Выражение: ").SetFieldWidth(0)
-	u.input.SetFieldBackgroundColor(tcell.ColorDarkSlateGray).SetFieldTextColor(tcell.ColorWhite)
+	u.input.SetFormAttributes(0, tcell.ColorYellow, tcell.ColorDefault, tcell.ColorWhite, tcell.ColorDefault)
+	u.input.SetFieldStyle(tcell.StyleDefault.Background(tcell.ColorDefault).Foreground(tcell.ColorWhite).Underline(true))
+	u.input.SetBackgroundColor(tcell.ColorDefault)
 	u.result = tview.NewTextView().SetText("Введите выражение и нажмите =")
 	u.status = tview.NewTextView()
+	u.result.SetBackgroundColor(tcell.ColorDefault)
+	u.status.SetBackgroundColor(tcell.ColorDefault)
 	u.refreshStatus()
 	u.focus = append(u.focus, u.input)
 	u.input.SetChangedFunc(func(string) { u.result.SetText("") })
@@ -41,6 +45,7 @@ func newUI() *ui {
 		}
 	})
 	grid := tview.NewGrid().SetColumns(0, 0, 0, 0, 0, 0).SetGap(1, 1)
+	grid.SetBackgroundColor(tcell.ColorDefault)
 	specs := allButtons()
 	rows := make([]int, (len(specs)+columns-1)/columns)
 	for i := range rows {
@@ -70,12 +75,15 @@ func newUI() *ui {
 		grid.AddItem(button, i/columns, i%columns, 1, span, 0, 0, false)
 	}
 	help := tview.NewTextView().SetText("Tab/стрелки: кнопки · Enter: выбор / = · Esc: C\nCtrl+C: выход · дроби: точка · функции: имя(число)")
+	help.SetBackgroundColor(tcell.ColorDefault)
 	u.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.status, 1, 0, false).AddItem(u.input, 2, 0, true).
 		AddItem(u.result, 2, 0, false).AddItem(grid, len(rows)*2-1, 0, false).
-		AddItem(tview.NewBox(), 0, 1, false).AddItem(help, 2, 0, false)
+		AddItem(tview.NewBox().SetBackgroundColor(tcell.ColorDefault), 0, 1, false).AddItem(help, 2, 0, false)
+	u.root.SetBackgroundColor(tcell.ColorDefault)
 	u.root.SetBorder(true).SetTitle(" Lordulator ").SetBorderColor(tcell.ColorTeal).SetBorderPadding(1, 1, 2, 2)
 	u.small = tview.NewTextView().SetTextAlign(tview.AlignCenter).SetText("Увеличьте терминал до 64 × 24\nCtrl+C — выход")
+	u.small.SetBackgroundColor(tcell.ColorDefault)
 	u.app.SetRoot(u.root, true).SetFocus(u.input).EnableMouse(true).EnablePaste(true)
 	u.app.SetBeforeDrawFunc(func(screen tcell.Screen) bool {
 		width, height := screen.Size()
