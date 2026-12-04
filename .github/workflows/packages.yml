@@ -1,0 +1,154 @@
+name: Installers and Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: installers-main
+  cancel-in-progress: false
+env:
+  VERSION: 0.1.${{ github.run_number }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check source
+        run: |
+          test -z "$(gofmt -l cmd internal)"
+          for script in scripts/*.sh packaging/arch/PKGBUILD; do bash -n "$script"; done
+          go vet ./...
+          go test -race ./...
+  windows:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Inno Setup 6.7.4
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://files.jrsoftware.org/is/6/innosetup-6.7.4.exe -OutFile "$env:RUNNER_TEMP\inno.exe"
+          $p = Start-Process "$env:RUNNER_TEMP\inno.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Inno Setup installation failed' }
+      - name: Build Windows installer
+        shell: bash
+        env:
+          ISCC_PATH: C:/Program Files (x86)/Inno Setup 6/ISCC.exe
+        run: bash scripts/package-windows.sh "$VERSION"
+      - name: Verify install, upgrade and removal
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist/*_setup.exe).FullName
+          $destination = "$env:LOCALAPPDATA\Programs\Lordulator"
+          foreach ($attempt in 1..2) {
+            $p = Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw 'Installer failed' }
+            if (!(Test-Path "$destination\lordulator.exe")) { throw 'Binary missing' }
+            if (!(Test-Path "$destination\licenses\LICENSE")) { throw 'License missing' }
+            if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Lordulator\Lordulator.lnk")) { throw 'Shortcut missing' }
+          }
+          $p = Start-Process "$destination\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Uninstall failed' }
+          if (Test-Path "$destination\lordulator.exe") { throw 'Binary was not removed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: dist/*_setup.exe
+          if-no-files-found: error
+  linux:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install nFPM 2.49.0
+        run: |
+          curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz -o /tmp/nfpm.tar.gz
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp nfpm
+          sudo install /tmp/nfpm /usr/local/bin/nfpm
+      - name: Build deb and rpm
+        run: bash scripts/package-linux.sh "$VERSION"
+      - name: Verify Debian installation and removal
+        run: |
+          test "$(dpkg-deb -f dist/*.deb Version)" = "${VERSION}-1"
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = amd64
+          sudo dpkg -i dist/*.deb
+          test -x /usr/bin/lordulator
+          test -f /usr/share/licenses/lordulator/LICENSE
+          sudo dpkg -r lordulator
+          test ! -e /usr/bin/lordulator
+      - name: Verify RPM installation and removal in Fedora
+        run: |
+          docker run --rm -v "$PWD/dist:/packages:ro" fedora:43 bash -euxc '
+            rpm -qp /packages/*.rpm
+            rpm -i /packages/*.rpm
+            test -x /usr/bin/lordulator
+            test -f /usr/share/licenses/lordulator/LICENSE
+            rpm -e lordulator
+            test ! -e /usr/bin/lordulator
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
+          path: |
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error
+  arch:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify Arch recipe from this commit
+        run: bash scripts/check-arch.sh "$GITHUB_SHA"
+  release:
+    needs: [windows, linux, arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: dist
+      - name: Publish installers and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          shopt -s nullglob
+          files=(dist/*.exe dist/*.deb dist/*.rpm)
+          test "${#files[@]}" = 3
+          (cd dist && sha256sum -- *.exe *.deb *.rpm > SHA256SUMS)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            target=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+            test "$target" = "$GITHUB_SHA"
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Lordulator $VERSION" --generate-notes --draft
+          fi
+          cat > /tmp/install-notes.txt <<'NOTES'
+          Установка:
+          - Windows: запустите setup.exe; ярлык Lordulator появится в меню «Пуск».
+          - Debian/Ubuntu: sudo apt install ./lordulator_*.deb
+          - Fedora: sudo dnf install ./lordulator-*.rpm
+          - Arch: скачайте packaging/arch/PKGBUILD из main и выполните makepkg -si. Пакет lordulator-git собирается из исходников актуальной main.
+
+          Linux: запуск командой lordulator. Терминал не меньше 64 × 24.
+          Windows-установщик не подписан цифровым сертификатом.
+          NOTES
+          gh release edit "$tag" --notes-file /tmp/install-notes.txt
+          gh release upload "$tag" "${files[@]}" dist/SHA256SUMS --clobber
+          gh release edit "$tag" --draft=false
