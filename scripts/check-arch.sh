@@ -5,7 +5,7 @@ export EXPECTED_SHA=${1:-$(git rev-parse HEAD)}
 docker run --rm -e EXPECTED_SHA -v "$PWD:/work:ro" archlinux:base-devel bash -euc '
   pacman -Syu --noconfirm git go
   useradd -m builder
-  cp /work/packaging/arch/PKGBUILD /home/builder/PKGBUILD
+  cp /work/PKGBUILD /home/builder/PKGBUILD
   sed -i "s/#branch=main/#commit=$EXPECTED_SHA/" /home/builder/PKGBUILD
   chown builder:builder /home/builder/PKGBUILD
   su builder -c "cd /home/builder && makepkg --force --noconfirm"
