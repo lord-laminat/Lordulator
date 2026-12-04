@@ -1,0 +1,19 @@
+name: lordulator
+arch: amd64
+platform: linux
+version: ${VERSION}
+release: 1
+maintainer: A-str0 <il.eroxin@gmail.com>
+description: Scientific terminal calculator with expressions and memory
+homepage: https://github.com/lord-laminat/Lordulator
+license: GPL-3.0-only
+section: math
+priority: optional
+contents:
+  - src: dist/stage/lordulator
+    dst: /usr/bin/lordulator
+    file_info:
+      mode: 0755
+  - src: dist/stage/licenses/
+    dst: /usr/share/licenses/lordulator/
+    type: tree
