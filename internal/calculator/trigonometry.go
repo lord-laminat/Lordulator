@@ -10,6 +10,9 @@ func radians(value float64, options EvaluateOptions) float64 {
 }
 
 func init() {
+	functions["cos"] = func(value float64, options EvaluateOptions) (float64, error) {
+		return math.Cos(radians(value, options)), nil
+	}
 	functions["sin"] = func(value float64, options EvaluateOptions) (float64, error) {
 		return math.Sin(radians(value, options)), nil
 	}
