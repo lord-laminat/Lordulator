@@ -21,6 +21,7 @@ type ui struct {
 	focus   []tview.Primitive
 	buttons map[string]*tview.Button
 	options calculator.EvaluateOptions
+	memory  calculator.Memory
 }
 
 func Run() error { return newUI().app.Run() }
@@ -82,7 +83,11 @@ func (u *ui) refreshStatus() {
 	if u.options.AngleMode == calculator.Degrees {
 		mode = "DEG"
 	}
-	u.status.SetText("Режим: " + mode)
+	memory := "—"
+	if value, stored := u.memory.Value(); stored {
+		memory = strconv.FormatFloat(value, 'g', -1, 64)
+	}
+	u.status.SetText("Режим: " + mode + "    Память: " + memory)
 }
 
 func (u *ui) calculate() {
@@ -105,6 +110,27 @@ func (u *ui) insert(text string) {
 
 func (u *ui) press(spec buttonSpec) {
 	switch spec.label {
+	case "MC":
+		u.memory.Clear()
+		u.refreshStatus()
+	case "MR":
+		u.insert(u.memory.Recall())
+	case "MS", "M+", "M-":
+		var err error
+		switch spec.label {
+		case "MS":
+			err = u.memory.Store(u.input.GetText(), u.options)
+		case "M+":
+			err = u.memory.Add(u.input.GetText(), u.options)
+		case "M-":
+			err = u.memory.Subtract(u.input.GetText(), u.options)
+		}
+		if err != nil {
+			u.result.SetText("Ошибка: " + err.Error())
+		} else {
+			u.result.SetText("Память обновлена")
+		}
+		u.refreshStatus()
 	case "RAD/DEG":
 		if u.options.AngleMode == calculator.Radians {
 			u.options.AngleMode = calculator.Degrees
