@@ -7,7 +7,7 @@ func operationButtons() []buttonSpec {
 }
 
 func scientificButtons() []buttonSpec {
-	return []buttonSpec{{"sin", "sin("}, {"cos", "cos("}, {"RAD/DEG", ""}}
+	return []buttonSpec{{"sin", "sin("}, {"cos", "cos("}, {"RAD/DEG", ""}, {"floor", "floor("}, {"ceil", "ceil("}}
 }
 
 func allButtons() []buttonSpec {
